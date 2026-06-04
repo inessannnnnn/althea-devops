@@ -1,0 +1,5 @@
+---
+# Variables communes a tous les hotes
+cis_level: "L1"            # niveau de hardening CIS applique (L1 / L2)
+app_version: "1.0.0"
+deploy_user: "azureuser"

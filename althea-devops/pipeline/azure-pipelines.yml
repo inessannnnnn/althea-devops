@@ -1,0 +1,134 @@
+# ===================================================================
+# Pipeline CI/CD - Althea Systems (Azure DevOps)  -  cf. DCT chap. 5
+# 10 stages : secret -> build -> scan -> tests -> IaC -> config
+#             -> DAST -> deploy -> smoke -> docs
+# Les controles de securite (1 a 3 et 7) precedent tout deploiement.
+# ===================================================================
+trigger:
+  branches:
+    include: [ main, develop, 'feature/*' ]
+
+variables:
+  - group: althea-vars          # secrets references depuis Key Vault
+  - name: ACR_NAME
+    value: 'altheaacr'
+
+stages:
+# 1 - Detection de secrets ------------------------------------------
+- stage: SecretScan
+  displayName: '1 - Detection de secrets (Gitleaks)'
+  jobs:
+    - job: gitleaks
+      steps:
+        - script: gitleaks detect --source . --config security/gitleaks/.gitleaks.toml --redact
+          displayName: 'Gitleaks - detection de secrets'
+
+# 2 - Build des images Docker ---------------------------------------
+- stage: Build
+  displayName: '2 - Build image Docker'
+  dependsOn: SecretScan
+  jobs:
+    - job: docker_build
+      steps:
+        - task: Docker@2
+          inputs:
+            containerRegistry: 'althea-acr'
+            repository: 'althea-front'
+            command: 'buildAndPush'
+            Dockerfile: 'docker/Dockerfile'
+            tags: '$(Build.SourceVersion)'
+
+# 3 - Scan de vulnerabilites et de configuration (Trivy) ------------
+- stage: VulnScan
+  displayName: '3 - Scan Trivy (image + IaC)'
+  dependsOn: Build
+  jobs:
+    - job: trivy
+      steps:
+        - script: |
+            trivy image --severity HIGH,CRITICAL --exit-code 1 \
+              $(ACR_NAME).azurecr.io/althea-front:$(Build.SourceVersion)
+            trivy config --exit-code 1 ./terraform
+          displayName: 'Trivy - image + IaC'
+
+# 4 - Tests automatises ---------------------------------------------
+- stage: Tests
+  displayName: '4 - Tests automatises'
+  dependsOn: VulnScan
+  jobs:
+    - job: tests
+      steps:
+        - script: pytest --maxfail=1 --disable-warnings
+          displayName: 'Tests unitaires et integration'
+
+# 5 - Infrastructure as Code (Terraform) ----------------------------
+- stage: IaC
+  displayName: '5 - Terraform (init/validate/plan)'
+  dependsOn: Tests
+  jobs:
+    - job: terraform
+      steps:
+        - script: |
+            terraform init
+            terraform fmt -check
+            terraform validate
+            terraform plan -var-file=environments/$(ENV).tfvars -out=tfplan
+          displayName: 'Terraform - init/validate/plan'
+
+# 6 - Configuration (Ansible) ---------------------------------------
+- stage: Config
+  displayName: '6 - Ansible (hardening + deploiement)'
+  dependsOn: IaC
+  jobs:
+    - job: ansible
+      steps:
+        - script: ansible-playbook -i ansible/inventory.ini ansible/site.yml
+          displayName: 'Ansible - hardening + deploiement'
+
+# 7 - Audit de securite web (OWASP ZAP) -----------------------------
+- stage: DAST
+  displayName: '7 - OWASP ZAP (baseline scan)'
+  dependsOn: Config
+  jobs:
+    - job: zap
+      steps:
+        - script: |
+            docker run --rm -v $(pwd):/zap/wrk owasp/zap2docker-stable zap-baseline.py \
+              -t https://staging.althea.local -r zap-report.html -I
+          displayName: 'OWASP ZAP - baseline scan'
+
+# 8 - Deploiement (Blue/Green) --------------------------------------
+- stage: Deploy
+  displayName: '8 - Deploiement Blue/Green'
+  dependsOn: DAST
+  jobs:
+    - deployment: deploy_app
+      environment: '$(ENV)'       # gate d'approbation manuel sur PRE-PROD / PROD
+      strategy:
+        runOnce:
+          deploy:
+            steps:
+              - script: ./scripts/deploy-bluegreen.sh
+                displayName: 'Deploiement Blue/Green'
+
+# 9 - Smoke tests ---------------------------------------------------
+- stage: SmokeTests
+  displayName: '9 - Smoke tests'
+  dependsOn: Deploy
+  jobs:
+    - job: smoke
+      steps:
+        - script: curl -f https://$(ENV).althea.local/health
+          displayName: 'Verification de sante'
+
+# 10 - Documentation (GitHub Pages) ---------------------------------
+- stage: Docs
+  displayName: '10 - Documentation (GitHub Pages)'
+  dependsOn: SmokeTests
+  jobs:
+    - job: publish_pages
+      steps:
+        - script: mkdocs build --site-dir public
+          displayName: 'Generation de la documentation'
+        - task: PublishPipelineArtifact@1
+          inputs: { targetPath: 'public', artifact: 'site' }

@@ -1,0 +1,9 @@
+// Detection "voyage impossible" - compte compromis (DCT 14.3)
+// Deux connexions reussies depuis deux pays differents en moins d'1 h.
+SigninLogs
+| where ResultType == 0
+| extend Pays = tostring(LocationDetails.countryOrRegion)
+| summarize Pays = make_set(Pays), Connexions = count()
+    by UserPrincipalName, bin(TimeGenerated, 1h)
+| where array_length(Pays) > 1
+| project TimeGenerated, UserPrincipalName, Pays, Connexions

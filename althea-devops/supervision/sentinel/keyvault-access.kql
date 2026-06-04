@@ -1,0 +1,7 @@
+// Acces anormal au Key Vault (DCT 13.2 - source #8)
+// Remonte les operations de lecture de secrets refusees.
+AzureDiagnostics
+| where ResourceType == "VAULTS"
+| where OperationName == "SecretGet"
+| where ResultType != "Success"
+| project TimeGenerated, identity_claim_upn_s, OperationName, ResultType, CallerIPAddress

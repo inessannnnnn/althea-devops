@@ -1,0 +1,106 @@
+---
+# ===================================================================
+# Hardening CIS L1/L2 + deploiement applicatif - Althea Systems
+# Mode agentless (SSH), idempotent (cf. DCT chap. 7)
+# Une 2e execution ne produit aucun changement (test VABF-08).
+# ===================================================================
+- name: Hardening CIS et deploiement
+  hosts: app_servers
+  become: true
+
+  handlers:
+    - name: restart sshd
+      service:
+        name: sshd
+        state: restarted
+
+  tasks:
+    # 1 - Mise a jour du systeme
+    - name: Mise a jour des paquets
+      apt:
+        update_cache: true
+        upgrade: dist
+
+    # 2 - Desactivation des systemes de fichiers inutiles
+    - name: Desactiver le montage cramfs
+      lineinfile:
+        path: /etc/modprobe.d/cis.conf
+        line: 'install cramfs /bin/true'
+        create: true
+
+    # 3 - Pare-feu : politique par defaut DENY
+    - name: Pare-feu - refuser le trafic entrant
+      ufw:
+        policy: deny
+        direction: incoming
+
+    # 4 - Durcissement SSH
+    - name: SSH - interdire la connexion root
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^PermitRootLogin'
+        line: 'PermitRootLogin no'
+      notify: restart sshd
+
+    - name: SSH - limiter les tentatives
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^MaxAuthTries'
+        line: 'MaxAuthTries 4'
+      notify: restart sshd
+
+    # 5 - Politique de mots de passe (complexite)
+    - name: Installer libpam-pwquality
+      apt:
+        name: libpam-pwquality
+        state: present
+
+    # 6 - Verrouillage apres echecs
+    - name: Verrouiller le compte apres 5 echecs
+      lineinfile:
+        path: /etc/security/faillock.conf
+        line: 'deny = 5'
+
+    # 7 - Desactivation des services inutiles
+    - name: Desactiver avahi-daemon
+      service:
+        name: avahi-daemon
+        state: stopped
+        enabled: false
+
+    # 8 - Journalisation auditd (remontee vers Sentinel)
+    - name: Installer auditd
+      apt:
+        name: auditd
+        state: present
+    - name: Activer auditd au demarrage
+      service:
+        name: auditd
+        state: started
+        enabled: true
+
+    # 9 - Permissions sur les fichiers critiques
+    - name: Permissions strictes sur /etc/shadow
+      file:
+        path: /etc/shadow
+        owner: root
+        group: root
+        mode: '0640'
+
+    # 10 - Mises a jour de securite automatiques
+    - name: Activer unattended-upgrades
+      apt:
+        name: unattended-upgrades
+        state: present
+
+    # 11 - Synchronisation horaire (NTP)
+    - name: Installer chrony
+      apt:
+        name: chrony
+        state: present
+
+    # 12 - Banniere legale d'avertissement
+    - name: Definir la banniere legale
+      copy:
+        dest: /etc/issue.net
+        content: "Acces reserve - Althea Systems. Toute connexion est journalisee.\n"

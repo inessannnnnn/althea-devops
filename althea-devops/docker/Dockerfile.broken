@@ -1,0 +1,8 @@
+# ===================================================================
+# Image VOLONTAIREMENT cassee - sert au test de rollback (VABF-06)
+# Le conteneur s'arrete immediatement : le smoke test echoue,
+# ce qui declenche le rollback automatique vers la version stable.
+# NE PAS utiliser en production.
+# ===================================================================
+FROM nginx:1.27-alpine
+CMD ["sh", "-c", "echo 'Erreur applicative - image candidate cassee'; exit 1"]

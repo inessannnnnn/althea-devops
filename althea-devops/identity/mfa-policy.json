@@ -1,0 +1,22 @@
+{
+  "policy_name": "ALTHEA-MFA-REQUIRED",
+  "environment": "PRE-PROD",
+  "provider": "Microsoft Entra ID",
+  "mfa_required": true,
+  "target_users": [
+    "admin@althea.local",
+    "devops@althea.local",
+    "security@althea.local"
+  ],
+  "excluded_users": [
+    "breakglass@althea.local"
+  ],
+  "conditions": {
+    "block_legacy_auth": true,
+    "geo_blocking": {
+      "enabled": true,
+      "allowed_countries": ["FR", "CH"]
+    }
+  },
+  "status": "enabled"
+}

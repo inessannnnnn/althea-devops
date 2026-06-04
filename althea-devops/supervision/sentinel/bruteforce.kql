@@ -1,0 +1,8 @@
+// VABF-12 - Detection de force brute sur les connexions (DCT 13.4)
+// Genere un incident si >= 10 echecs d'authentification en 5 min
+// pour un meme compte depuis une meme IP.
+SigninLogs
+| where ResultType != 0
+| summarize Tentatives = count() by UserPrincipalName, IPAddress, bin(TimeGenerated, 5m)
+| where Tentatives >= 10
+| project TimeGenerated, UserPrincipalName, IPAddress, Tentatives

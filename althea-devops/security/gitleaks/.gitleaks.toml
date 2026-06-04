@@ -1,0 +1,11 @@
+title = "Althea Systems - Gitleaks test config"
+
+[[rules]]
+id = "althea-test-secret"
+description = "Detection d'un faux secret de test Althea"
+regex = '''ALTHEA_TEST_SECRET\s*=\s*["']?[A-Za-z0-9_-]{20,}["']?'''
+tags = ["althea", "vabf-01", "test"]
+
+# La configuration etend les regles par defaut de Gitleaks.
+[extend]
+useDefault = true

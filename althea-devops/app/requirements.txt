@@ -1,0 +1,4 @@
+# Dependances applicatives - versions corrigees apres scan Trivy (VABF-02)
+# Pillow mis a jour de 9.1.0 -> 12.2.0 pour purger les CVE HIGH/CRITICAL.
+Pillow==12.2.0
+requests==2.32.5

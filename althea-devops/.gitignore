@@ -1,0 +1,32 @@
+# === Terraform ===
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfvars.local
+override.tf
+tfplan
+
+# === Secrets / cles (ne JAMAIS versionner - cf. VABF-01) ===
+*.pem
+*.key
+*_id_ed25519
+*_id_rsa
+.env
+secrets.*
+
+# === Docker / build ===
+*.log
+public/
+site/
+
+# === Rapports generes ===
+zap-report.html
+sbom.json
+trivy-report.*
+
+# === OS / editeurs ===
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
